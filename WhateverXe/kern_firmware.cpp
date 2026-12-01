@@ -28,13 +28,9 @@ void XE::captureFirmware(IOPCIDevice *pci,const XELP::Profile &profile) {
     uint32_t panelOverride=UINT32_MAX;
     if(auto forced=OSDynamicCast(OSData,pci->getProperty("wex-panel-type"))) {
         if(forced->getLength()==4)memcpy(&panelOverride,forced->getBytesNoCopy(),4);
-    } else if(auto num=OSDynamicCast(OSNumber,pci->getProperty("wex-panel-type"))) {
-        panelOverride=num->unsigned32BitValue();
-    } else {
-        PE_parse_boot_argn("wex-panel-type",&panelOverride,sizeof(panelOverride));
+        if(panelOverride<16)pci->setProperty("WEXPanelTypeOverride",panelOverride,32);
+        else panelOverride=UINT32_MAX;
     }
-    if(panelOverride<16)pci->setProperty("WEXPanelTypeOverride",panelOverride,32);
-    else panelOverride=UINT32_MAX;
     if(asls && asls<=0xFFFFE000U) {
         auto memory=IOMemoryDescriptor::withPhysicalAddress(asls,8192,kIODirectionIn);
         auto mapping=memory ? memory->map(kIOMapReadOnly) : nullptr;
