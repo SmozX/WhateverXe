@@ -53,6 +53,14 @@ int main(){
   for(unsigned blocks:{0U,2U,3U}){auto bad=f;bad.op[0x1c00]=blocks;assert(!parseInput(bad).panel.valid);}
   auto bad=f;bad.vbt[f.data+36]=0;assert(!parseInput(bad).panel.valid);
   if(ptr)for(unsigned off:{0U,1U,3U,6U,7U,9U,10U,144U}){bad=f;bad.vbt[f.ptr+off]^=1;assert(!parseInput(bad).panel.valid);}
+  // Explicit panelOverride resolves 0xFF when OpRegion Mailbox 5 EDID is absent,
+  // but never overrides an explicit BDB 40 index (<16) or accepts >=16.
+  auto noMailbox=f;noMailbox.op[0x1c00]=0;
+  assert(!parse(noMailbox.vbt.data(),noMailbox.vbt.size(),Family::AlderLakeP,panelEDID(noMailbox.op.data(),noMailbox.op.size())).panel.valid);
+  auto overridden=parse(noMailbox.vbt.data(),noMailbox.vbt.size(),Family::AlderLakeP,panelEDID(noMailbox.op.data(),noMailbox.op.size()),2);
+  assert(overridden.panel.valid && overridden.panel.type==2);
+  assert(!parse(noMailbox.vbt.data(),noMailbox.vbt.size(),Family::AlderLakeP,panelEDID(noMailbox.op.data(),noMailbox.op.size()),16).panel.valid);
+  assert(parse(explicitProfile.vbt.data(),explicitProfile.vbt.size(),Family::AlderLakeP,nullptr,2).panel.type==6);
   for(size_t n=0;n<f.vbt.size();++n)assert(!parse(f.vbt.data(),n,Family::AlderLakeP).valid());
  }
  puts("PASS automatic EDID panel identity, explicit/generated pointers, equivalent facts, duplicate records and PPS/wiring consumers");
