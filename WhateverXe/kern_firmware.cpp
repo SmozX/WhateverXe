@@ -25,6 +25,16 @@ void XE::captureFirmware(IOPCIDevice *pci,const XELP::Profile &profile) {
     firmwarePorts={};firmwareOwnerID=0;
     const uint32_t asls=pci->configRead32(0xFC);
     uint32_t source=0;
+    uint32_t panelOverride=UINT32_MAX;
+    if(auto forced=OSDynamicCast(OSData,pci->getProperty("wex-panel-type"))) {
+        if(forced->getLength()==4)memcpy(&panelOverride,forced->getBytesNoCopy(),4);
+    } else if(auto num=OSDynamicCast(OSNumber,pci->getProperty("wex-panel-type"))) {
+        panelOverride=num->unsigned32BitValue();
+    } else {
+        PE_parse_boot_argn("wex-panel-type",&panelOverride,sizeof(panelOverride));
+    }
+    if(panelOverride<16)pci->setProperty("WEXPanelTypeOverride",panelOverride,32);
+    else panelOverride=UINT32_MAX;
     if(asls && asls<=0xFFFFE000U) {
         auto memory=IOMemoryDescriptor::withPhysicalAddress(asls,8192,kIODirectionIn);
         auto mapping=memory ? memory->map(kIOMapReadOnly) : nullptr;
@@ -41,14 +51,14 @@ void XE::captureFirmware(IOPCIDevice *pci,const XELP::Profile &profile) {
                     auto vbtMap=vbtMemory ? vbtMemory->map(kIOMapReadOnly) : nullptr;
                     if(vbtMap && vbtMap->getVirtualAddress() && vbtMap->getLength()>=region.bytes) {
                         const auto data=reinterpret_cast<const void *>(vbtMap->getVirtualAddress());
-                        firmwarePorts=XELP::VBT::parse(data,region.bytes,profile.family,identity);
+                        firmwarePorts=XELP::VBT::parse(data,region.bytes,profile.family,identity,panelOverride);
                         if(firmwarePorts.valid()){source=2;publishBytes(pci,"TGLVBT",data,firmwarePorts.bytes);}
                     }
                     if(vbtMap)vbtMap->release();
                     if(vbtMemory)vbtMemory->release();
                 }
                 if(!firmwarePorts.valid()) {
-                    const auto embedded=XELP::VBT::parse(bytes+0x400,region.inlineBytes,profile.family,identity);
+                    const auto embedded=XELP::VBT::parse(bytes+0x400,region.inlineBytes,profile.family,identity,panelOverride);
                     if(embedded.valid()) {
                         firmwarePorts=embedded;source=1;
                         publishBytes(pci,"TGLVBT",bytes+0x400,firmwarePorts.bytes);
